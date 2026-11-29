@@ -218,7 +218,7 @@ jobs:
             - 机型来源：s9 6.6 的 supergateway_s20l/m/p 移植到 25.12
             - 主题：luci-theme-vantage（跟随本仓库 customize.sh）
             - iStore 软件市场 + 简体中文包（customize.sh）
-            - 运行记录：${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}
+            - 运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           files: out/*
           fail_on_unmatched_files: false
 
