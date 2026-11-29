@@ -118,6 +118,7 @@ jobs:
         run: |
           cd openwrt
           rm -f tmp/.packageinfo tmp/.config-package.in
+          make defconfig
           awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in >> .config
           make defconfig
           n=$(grep -cE '^CONFIG_PACKAGE_luci-i18n-.+-zh-cn=y$' .config || true)
