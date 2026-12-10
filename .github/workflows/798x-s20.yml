@@ -132,6 +132,8 @@ jobs:
         run: |
           cd openwrt
           rm -f tmp/.packageinfo tmp/.config-package.in
+          # 启用 ccache：OpenWrt 依赖 .config 里的 CONFIG_CCACHE=y 才会真正走缓存
+          grep -qxF "CONFIG_CCACHE=y" .config || echo "CONFIG_CCACHE=y" >> .config
           make defconfig
           awk '/^[[:space:]]*config PACKAGE_luci-i18n-.+-zh-cn$/{print "CONFIG_"$2"=y"}' tmp/.config-package.in >> .config
           make defconfig
