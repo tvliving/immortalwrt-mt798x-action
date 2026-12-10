@@ -146,6 +146,16 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/openwrt"
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" feed
+          # 官方 openwrt-25.12 luci feed 不含 argon；从 ImmortalWrt 补一个只含 argon 的本地 feed
+          ARGON_LOCAL="$GITHUB_WORKSPACE/argon-feed"
+          if ! grep -q '^src-link argon ' feeds.conf.default; then
+            rm -rf "$ARGON_LOCAL" /tmp/imm-luci-argon
+            mkdir -p "$ARGON_LOCAL"
+            git clone -q --depth 1 -b openwrt-25.12 https://github.com/immortalwrt/luci.git /tmp/imm-luci-argon
+            cp -a /tmp/imm-luci-argon/themes/luci-theme-argon "$ARGON_LOCAL/"
+            echo "src-link argon $ARGON_LOCAL" >> feeds.conf.default
+            echo ">>> 已注入 ImmortalWrt luci-theme-argon（本地 feed）"
+          fi
           for i in 1 2 3; do
             if ./scripts/feeds update -a && ./scripts/feeds install -a; then
               echo ">>> feeds 完成"
