@@ -14,7 +14,8 @@
 #   dts 的 &wifi 用 nvmem-cells = <&eeprom_factory_0>（eMMC factory 分区）做校准。
 set -euo pipefail
 
-TSRC='.github/lede/dts'
+# dts 源目录：优先用环境变量（配方仓 workflow 传绝对路径），否则用相对路径
+TSRC="${HY3000_DTS_DIR:-.github/lede/dts}"
 MK='target/linux/mediatek/image/filogic.mk'
 NW='target/linux/mediatek/filogic/base-files/etc/board.d/02_network'
 PS='target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh'
