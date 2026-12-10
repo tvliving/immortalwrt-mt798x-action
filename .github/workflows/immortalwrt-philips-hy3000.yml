@@ -212,6 +212,21 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/openwrt"
           set -euo pipefail
+          # 上游 openwrt-25.12 已移除 Lua 生态包（libuci-lua / mount-utils 改为 ucode），
+          # 但 linkease/istore 主线的 Makefile 仍声明这两个依赖，导致 kconfig 依赖
+          # 无法满足、defconfig 把 luci-app-store 静默压成 n（apk add 找不到包）。
+          # iStore 是 luci 应用，走 luci-lua-runtime（下面显式选入），不直接依赖
+          # 底层 libuci-lua；这里就地移除上游不存在的两项，让 store 能被选中。
+          ISTORE_MK=""
+          for p in feeds/istore/luci/luci-app-store/Makefile package/feeds/istore/luci-app-store/Makefile; do
+            [ -f "$p" ] && ISTORE_MK="$p" && break
+          done
+          if [ -n "$ISTORE_MK" ]; then
+            sed -i 's/+libuci-lua //; s/+mount-utils //' "$ISTORE_MK"
+            echo ">>> iStore 依赖已适配上游 25.12:"; grep -n 'LUCI_DEPENDS' "$ISTORE_MK"
+          else
+            echo "::error::找不到 iStore Makefile，无法适配依赖"; exit 1
+          fi
           # 机型清单来源：NAND 双产物机型 + 只出 sysupgrade 的机型
           DEV_LIST="$NAND_FULL $SYSUP_ONLY"
           : > .config
