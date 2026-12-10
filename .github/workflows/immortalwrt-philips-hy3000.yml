@@ -250,6 +250,18 @@ jobs:
           CONFIG_PACKAGE_luci-lib-taskd=y
           CONFIG_PACKAGE_luci-lib-xterm=y
           CONFIG_PACKAGE_taskd=y
+          # OpenWrt 25.12 的 luci.mk 对含 luasrc 的包自动追加 luci-lua-runtime 依赖；
+          # 缺它及其运行时依赖，defconfig 会把 luci-app-store 压成 n。
+          CONFIG_PACKAGE_luci-lua-runtime=y
+          CONFIG_PACKAGE_luci-base=y
+          CONFIG_PACKAGE_lua=y
+          CONFIG_PACKAGE_luci-lib-base=y
+          CONFIG_PACKAGE_luci-lib-nixio=y
+          CONFIG_PACKAGE_luci-lib-ip=y
+          CONFIG_PACKAGE_luci-lib-jsonc=y
+          CONFIG_PACKAGE_libubus-lua=y
+          CONFIG_PACKAGE_liblucihttp-lua=y
+          CONFIG_PACKAGE_ucode-mod-lua=y
           CFG
           sed -i 's/^          //' .config
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
