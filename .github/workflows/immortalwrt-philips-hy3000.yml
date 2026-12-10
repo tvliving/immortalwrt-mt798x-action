@@ -231,6 +231,25 @@ jobs:
           CONFIG_PACKAGE_luci-theme-argon=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_kmod-mt7915e=y
+          # apk 镜像阶段 DEVICE_PACKAGES 里的包必须在 .config 显式选中，
+          # 否则 staging_dir 的 packages.adb 里没有，报 no such package
+          CONFIG_PACKAGE_kmod-mt7981-firmware=y
+          CONFIG_PACKAGE_mt7981-wo-firmware=y
+          CONFIG_PACKAGE_kmod-usb3=y
+          CONFIG_PACKAGE_f2fsck=y
+          CONFIG_PACKAGE_mkf2fs=y
+          CONFIG_PACKAGE_wpad-basic-mbedtls=y
+          CONFIG_PACKAGE_wireless-regdb=y
+          CONFIG_PACKAGE_iwinfo=y
+          # iStore 市场依赖链：kconfig 的 DEPENDS 只提要求不自动选择，
+          # 缺任一依赖 defconfig 会把 luci-app-store 压成 n，apk add 就找不到包
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_tar=y
+          CONFIG_PACKAGE_libuci-lua=y
+          CONFIG_PACKAGE_mount-utils=y
+          CONFIG_PACKAGE_luci-lib-taskd=y
+          CONFIG_PACKAGE_luci-lib-xterm=y
+          CONFIG_PACKAGE_taskd=y
           CFG
           sed -i 's/^          //' .config
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
@@ -296,6 +315,12 @@ jobs:
           # ---- 无线保障（硬断言）：驱动包 + 固件包 + 首启增强脚本，任一缺失即失败 ----
           grep -q '^CONFIG_PACKAGE_kmod-mt7915e=y$' .config \
             || { echo "::error::无线驱动 kmod-mt7915e 未选中，固件没 WiFi"; exit 1; }
+          # APK 镜像阶段会 apk add DEVICE_PACKAGES 里的全部包，任一未在 .config
+          # 选中都会报 no such package 中断编译，这里提前一次性校验
+          for p in kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware kmod-usb3 f2fsck mkf2fs luci-app-store luci-i18n-base-zh-cn; do
+            grep -q "^CONFIG_PACKAGE_${p}=y$" .config \
+              || { echo "::error::镜像依赖 ${p} 未在 .config 选中（apk add 会失败）"; echo "--- 相关行 ---"; grep -E "CONFIG_PACKAGE_${p}" .config; exit 1; }
+          done
           grep -q 'kmod-mt7915e' target/linux/mediatek/image/filogic.mk \
             || { echo "::error::filogic.mk 目标机型未带 kmod-mt7915e"; exit 1; }
           grep -q 'mt7981-wo-firmware' target/linux/mediatek/image/filogic.mk \
