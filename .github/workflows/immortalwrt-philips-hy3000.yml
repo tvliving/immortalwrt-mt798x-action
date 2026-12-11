@@ -245,6 +245,7 @@ jobs:
           # 缺任一依赖 defconfig 会把 luci-app-store 压成 n，apk add 就找不到包
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_tar=y
+          CONFIG_PACKAGE_libacl=y
           CONFIG_PACKAGE_libuci-lua=y
           CONFIG_PACKAGE_mount-utils=y
           CONFIG_PACKAGE_luci-lib-taskd=y
@@ -287,7 +288,7 @@ jobs:
           # defconfig 会因递归依赖把 iStore/镜像依赖包压成 n；这里在最后一次
           # defconfig 之后强制写回（之后不再 defconfig），保证 apk add 时有包
           force_on() { local k="CONFIG_PACKAGE_$1"; grep -qE "^${k}=y$" .config && return 0; sed -i "s|^# ${k} is not set$|${k}=y|" .config; grep -qE "^${k}=y$" .config || echo "${k}=y" >> .config; }
-          for p in luci-app-store luci-lib-taskd luci-lib-xterm taskd curl tar libuci-lua mount-utils luci-lua-runtime \
+          for p in luci-app-store luci-lib-taskd luci-lib-xterm taskd curl tar libacl libuci-lua mount-utils luci-lua-runtime \
                    luci-i18n-base-zh-cn luci-theme-argon \
                    kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware kmod-usb3 f2fsck mkf2fs; do
             force_on "$p"
