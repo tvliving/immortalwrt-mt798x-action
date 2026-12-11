@@ -241,22 +241,15 @@ jobs:
           CONFIG_PACKAGE_wpad-basic-mbedtls=y
           CONFIG_PACKAGE_wireless-regdb=y
           CONFIG_PACKAGE_iwinfo=y
-          # iStore 市场依赖链：kconfig 的 DEPENDS 只提要求不自动选择，
-          # 缺任一依赖 defconfig 会把 luci-app-store 压成 n，apk add 就找不到包
-          CONFIG_PACKAGE_curl=y
-          CONFIG_PACKAGE_tar=y
-          CONFIG_PACKAGE_libacl=y
-          CONFIG_PACKAGE_libattr=y
-          CONFIG_PACKAGE_liblzma=y
-          # tar 的 bzip2/xz/zstd 无缝压缩支持默认 y，会把 bzip2/xz/libzstd
-          # 变成运行时依赖；这些包未随 defconfig 打包进 apk 仓库时，镜像阶段
-          # apk add 报 "no such package"（tar-1.35-r1[bzip2] 等）。
-          # iStore 解压 ipk 只需 gzip，显式关掉三项可选压缩彻底绕过。
-          # CONFIG_PACKAGE_TAR_BZIP2 is not set
-          # CONFIG_PACKAGE_TAR_XZ is not set
-          # CONFIG_PACKAGE_TAR_ZSTD is not set
-          CONFIG_PACKAGE_libuci-lua=y
-          CONFIG_PACKAGE_mount-utils=y
+          # 2026-12-11 根治（第 5 轮）：依赖链交给 make defconfig 自动展开。
+          # 之前在最后一次 defconfig 后 force 一堆包，绕过 kconfig 解析，
+          # 导致 bzip2/xz 被强选却缺 libbz2.so.1.0 / xz-utils，补一层漏一层。
+          # 上游 main 已移除 libuci-lua/mount-utils，在生成 .config 前把这两项
+          # 从 iStore Makefile 删掉（保留 curl/tar），defconfig 即可递归展开
+          # tar -> bzip2/xz/libzstd/libacl/libattr -> libbz2/xz-utils/liblzma 全链。
+          for m in package/feeds/istore/luci-app-store/Makefile feeds/istore/luci/luci-app-store/Makefile package/luci-app-store/Makefile; do
+            [ -f "$m" ] && sed -i -E 's#\+libuci-lua ##g; s#\+mount-utils ##g; s#^LUCI_EXTRA_DEPENDS:=.*#LUCI_EXTRA_DEPENDS:=#' "$m"
+          done
           CONFIG_PACKAGE_luci-lib-taskd=y
           CONFIG_PACKAGE_luci-lib-xterm=y
           CONFIG_PACKAGE_taskd=y
@@ -294,15 +287,15 @@ jobs:
           echo "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y" >> .config
           make defconfig
 
-          # defconfig 会因递归依赖把 iStore/镜像依赖包压成 n；这里在最后一次
-          # defconfig 之后强制写回（之后不再 defconfig），保证 apk add 时有包
+          # 只写回主题 / iStore / 镜像必需的 kmod、固件包（这些可能被 MULTI_PROFILE
+          # 压成 n）。iStore 依赖链已由前面 defconfig 自动展开，绝不再 force 依赖包——
+          # defconfig 后强写依赖会绕过 kconfig 解析，重演连轮缺库失败。
           force_on() { local k="CONFIG_PACKAGE_$1"; grep -qE "^${k}=y$" .config && return 0; sed -i "s|^# ${k} is not set$|${k}=y|" .config; grep -qE "^${k}=y$" .config || echo "${k}=y" >> .config; }
-          for p in luci-app-store luci-lib-taskd luci-lib-xterm taskd curl tar libacl libattr liblzma libuci-lua mount-utils luci-lua-runtime \
-                   luci-i18n-base-zh-cn luci-theme-argon \
+          for p in luci-app-store luci-theme-argon luci-i18n-base-zh-cn \
                    kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware kmod-usb3 f2fsck mkf2fs; do
             force_on "$p"
           done
-          echo ">>> 已强制写回 iStore/镜像依赖包（defconfig 之后）"
+          echo ">>> 已写回主题/iStore/镜像必需包（依赖链由 defconfig 自动展开）"
 
           # libiwinfo：OpenWrt 25.12 里 iwinfo 对它是条件依赖
           #   DEPENDS:=+@!WIFI_SCRIPTS_UCODE:libiwinfo
