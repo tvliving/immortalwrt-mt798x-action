@@ -296,15 +296,17 @@ jobs:
 
           # libiwinfo：OpenWrt 25.12 里 iwinfo 对它是条件依赖
           #   DEPENDS:=+@!WIFI_SCRIPTS_UCODE:libiwinfo
-          # 开了 wifi-scripts(ucode) 后 kconfig 不再选入 libiwinfo<ABI>，
+          # 开了 wifi-scripts(ucode) 后 kconfig 不会为 iwinfo 选入 libiwinfo，
           # 但 iwinfo.apk 的元数据仍声明 libiwinfo20230701，镜像阶段
           # apk add 报 "libiwinfo20230701 (no such package)" 中断编译。
-          # ABI 号随源码变动，这里从 tmp/.config-package.in 动态取符号名。
-          for s in $(sed -n 's/^[[:space:]]*config PACKAGE_\(libiwinfo[0-9][0-9]*\)$/\1/p' tmp/.config-package.in); do
-            force_on "$s"
-          done
+          # 关键：ABI 后缀只出现在 apk 包名上（include/package-pack.mk 的
+          # GetABISuffix），kconfig 符号始终是未加后缀的 PACKAGE_libiwinfo
+          # （scripts/package-metadata.pl 用包原始名生成 config 符号），
+          # 之前按 PACKAGE_libiwinfo<数字> 扫描 tmp/.config-package.in 永远为空。
+          IWINFO_ABI=$(sed -n 's/^IWINFO_ABI_VERSION:=//p' package/network/utils/iwinfo/Makefile | head -1)
+          force_on libiwinfo
           force_on libiwinfo-data
-          echo ">>> 已强制写回 libiwinfo（iwinfo 的 ABI 依赖）"
+          echo ">>> 已强制写回 libiwinfo（apk 包名 libiwinfo${IWINFO_ABI:-<ABI>}，kconfig 符号 PACKAGE_libiwinfo）"
 
           # 默认主题 / 强制中文 / 无线增强的 uci-defaults
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
@@ -343,9 +345,11 @@ jobs:
             grep -q "^CONFIG_PACKAGE_${p}=y$" .config \
               || { echo "::error::镜像依赖 ${p} 未在 .config 选中（apk add 会失败）"; echo "--- 相关行 ---"; grep -E "CONFIG_PACKAGE_${p}" .config; exit 1; }
           done
-          # iwinfo.apk 硬依赖 libiwinfo<ABI>，缺失会让 package/install 直接失败
-          grep -qE '^CONFIG_PACKAGE_libiwinfo[0-9]+=y$' .config \
-            || { echo "::error::libiwinfo<ABI> 未选中（apk add 会报 no such package）"; exit 1; }
+          # iwinfo.apk 硬依赖 libiwinfo<ABI>（apk 包名带 ABI 后缀，kconfig 符号不带）
+          grep -qE '^CONFIG_PACKAGE_libiwinfo=y$' .config \
+            || { echo "::error::libiwinfo 未选中（apk add 会报 libiwinfo<ABI> no such package）"; exit 1; }
+          grep -qE '^CONFIG_PACKAGE_libiwinfo-data=y$' .config \
+            || { echo "::error::libiwinfo-data 未选中（libiwinfo.apk 会缺 devices.txt 依赖）"; exit 1; }
           grep -q 'kmod-mt7915e' target/linux/mediatek/image/filogic.mk \
             || { echo "::error::filogic.mk 目标机型未带 kmod-mt7915e"; exit 1; }
           grep -q 'mt7981-wo-firmware' target/linux/mediatek/image/filogic.mk \
