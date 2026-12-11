@@ -214,15 +214,6 @@ jobs:
           set -euo pipefail
           # 机型清单来源：NAND 双产物机型 + 只出 sysupgrade 的机型
           DEV_LIST="$NAND_FULL $SYSUP_ONLY"
-
-          # 2026-12-11 修复：iStore 依赖链交给 defconfig 自动展开前，先从
-          # Makefile 移除上游已删除的 libuci-lua/mount-utils 依赖。
-          # 注意：这是 shell 命令，必须放在写 .config 的 heredoc 之外，
-          # 否则会被原样写进 .config，导致 "missing separator"。
-          for m in package/feeds/istore/luci-app-store/Makefile feeds/istore/luci/luci-app-store/Makefile package/luci-app-store/Makefile; do
-            [ -f "$m" ] && sed -i -E 's#\+libuci-lua ##g; s#\+mount-utils ##g; s#^LUCI_EXTRA_DEPENDS:=.*#LUCI_EXTRA_DEPENDS:=#' "$m"
-          done
-
           : > .config
           cat >> .config <<'CFG'
           CONFIG_TARGET_mediatek=y
@@ -250,12 +241,28 @@ jobs:
           CONFIG_PACKAGE_wpad-basic-mbedtls=y
           CONFIG_PACKAGE_wireless-regdb=y
           CONFIG_PACKAGE_iwinfo=y
+          # 2026-12-11 根治（第 5 轮）：依赖链交给 make defconfig 自动展开。
+          # 之前在最后一次 defconfig 后 force 一堆包，绕过 kconfig 解析，
+          # 导致 bzip2/xz 被强选却缺 libbz2.so.1.0 / xz-utils，补一层漏一层。
+          # 上游 main 已移除 libuci-lua/mount-utils，在生成 .config 前把这两项
+          # 从 iStore Makefile 删掉（保留 curl/tar），defconfig 即可递归展开
+          # tar -> bzip2/xz/libzstd/libacl/libattr -> libbz2/xz-utils/liblzma 全链。
           CONFIG_PACKAGE_luci-lib-taskd=y
           CONFIG_PACKAGE_luci-lib-xterm=y
           CONFIG_PACKAGE_taskd=y
+          # iStore 依赖链顶层包：+curl/+tar 是 kconfig depends-on（要求已选），
+          # 不会自动选中，必须在 defconfig 前显式写入让其递归展开整条链。
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_libcurl=y
+          CONFIG_PACKAGE_tar=y
           CFG
           sed -i 's/^          //' .config
+          # iStore 依赖清理必须在 heredoc 之外执行（曾误放进 CFG 内导致 .config 混入
+          # shell 语句、make 报 missing separator）。vendor 会重生成 Makefile，故放其后。
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" config .config
+          for m in package/feeds/istore/luci-app-store/Makefile feeds/istore/luci/luci-app-store/Makefile package/luci-app-store/Makefile; do
+            [ -f "$m" ] && sed -i -E 's#\+libuci-lua ##g; s#\+mount-utils ##g; s#^LUCI_EXTRA_DEPENDS:=.*#LUCI_EXTRA_DEPENDS:=#' "$m"
+          done
           make defconfig
 
           # 只保留本机型：MULTI_PROFILE 会把 filogic 全部 profile 铺进 .config，
