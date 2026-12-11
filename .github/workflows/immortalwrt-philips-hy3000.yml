@@ -294,6 +294,18 @@ jobs:
           done
           echo ">>> 已强制写回 iStore/镜像依赖包（defconfig 之后）"
 
+          # libiwinfo：OpenWrt 25.12 里 iwinfo 对它是条件依赖
+          #   DEPENDS:=+@!WIFI_SCRIPTS_UCODE:libiwinfo
+          # 开了 wifi-scripts(ucode) 后 kconfig 不再选入 libiwinfo<ABI>，
+          # 但 iwinfo.apk 的元数据仍声明 libiwinfo20230701，镜像阶段
+          # apk add 报 "libiwinfo20230701 (no such package)" 中断编译。
+          # ABI 号随源码变动，这里从 tmp/.config-package.in 动态取符号名。
+          for s in $(sed -n 's/^[[:space:]]*config PACKAGE_\(libiwinfo[0-9][0-9]*\)$/\1/p' tmp/.config-package.in); do
+            force_on "$s"
+          done
+          force_on libiwinfo-data
+          echo ">>> 已强制写回 libiwinfo（iwinfo 的 ABI 依赖）"
+
           # 默认主题 / 强制中文 / 无线增强的 uci-defaults
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
 
@@ -331,6 +343,9 @@ jobs:
             grep -q "^CONFIG_PACKAGE_${p}=y$" .config \
               || { echo "::error::镜像依赖 ${p} 未在 .config 选中（apk add 会失败）"; echo "--- 相关行 ---"; grep -E "CONFIG_PACKAGE_${p}" .config; exit 1; }
           done
+          # iwinfo.apk 硬依赖 libiwinfo<ABI>，缺失会让 package/install 直接失败
+          grep -qE '^CONFIG_PACKAGE_libiwinfo[0-9]+=y$' .config \
+            || { echo "::error::libiwinfo<ABI> 未选中（apk add 会报 no such package）"; exit 1; }
           grep -q 'kmod-mt7915e' target/linux/mediatek/image/filogic.mk \
             || { echo "::error::filogic.mk 目标机型未带 kmod-mt7915e"; exit 1; }
           grep -q 'mt7981-wo-firmware' target/linux/mediatek/image/filogic.mk \
