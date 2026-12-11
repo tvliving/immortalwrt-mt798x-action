@@ -106,10 +106,19 @@ grep -q '^PKG_VERSION:=.*-rc' package/quickstart/Makefile 2>/dev/null \
 
 # 让仪表盘成为「登录后的默认首页」：
 # ucode dispatcher 访问 / 时走 firstchild，只会在「有 title」的子节点里挑 order 最小的一个；
-# quickstart 原 entry 没有 title，所以永远不会被选中（登录还是落在 状态-概览）。
-sed -i 's|entry({"admin", "quickstart"}, template("quickstart/home")).leaf = true|entry({"admin", "quickstart"}, template("quickstart/home"), _("Home"), 1).leaf = true|' \
-  package/luci-app-quickstart/luasrc/controller/quickstart.lua
-grep -q 'template("quickstart/home"), _("Home"), 1' package/luci-app-quickstart/luasrc/controller/quickstart.lua \
+# 按结构用正则改写整条 entry，兼容无 title / QuickStart / Home / 首页 等任意标题文案，
+# 统一改成 _("首页") + order=1，避免上游文案漂移导致精确 sed 落空（对齐 Kwrt D 簇方案）。
+python3 - <<'QSPY'
+import re
+p = 'package/luci-app-quickstart/luasrc/controller/quickstart.lua'
+s = open(p, encoding='utf-8').read()
+new = 'entry({"admin", "quickstart"}, template("quickstart/home"), _("首页"), 1).leaf = true'
+pat = r'entry\(\{"admin", "quickstart"\}, template\("quickstart/home"\)[^\n]*?\)\.leaf = true'
+s, n = re.subn(pat, new, s)
+open(p, 'w', encoding='utf-8').write(s)
+print('[ok] quickstart 首页 entry 已改（匹配 %d 处）' % n)
+QSPY
+grep -q 'template("quickstart/home"), _("首页"), 1' package/luci-app-quickstart/luasrc/controller/quickstart.lua \
   || { echo "::error::未能给 quickstart 菜单项补上 title/order，仪表盘不会成为默认首页"; exit 1; }
 
 # quickstart 自带的 uci-defaults 只在 PKG_UPGRADE=1（升级安装）时才 enable/start，
