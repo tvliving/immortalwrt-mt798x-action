@@ -246,9 +246,13 @@ jobs:
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_tar=y
           CONFIG_PACKAGE_libacl=y
-          CONFIG_PACKAGE_bzip2=y
-          CONFIG_PACKAGE_xz=y
-          CONFIG_PACKAGE_libzstd=y
+          # tar 的 bzip2/xz/zstd 无缝压缩支持默认 y，会把 bzip2/xz/libzstd
+          # 变成运行时依赖；这些包未随 defconfig 打包进 apk 仓库时，镜像阶段
+          # apk add 报 "no such package"（tar-1.35-r1[bzip2] 等）。
+          # iStore 解压 ipk 只需 gzip，显式关掉三项可选压缩彻底绕过。
+          # CONFIG_PACKAGE_TAR_BZIP2 is not set
+          # CONFIG_PACKAGE_TAR_XZ is not set
+          # CONFIG_PACKAGE_TAR_ZSTD is not set
           CONFIG_PACKAGE_libuci-lua=y
           CONFIG_PACKAGE_mount-utils=y
           CONFIG_PACKAGE_luci-lib-taskd=y
