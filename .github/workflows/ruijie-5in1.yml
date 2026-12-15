@@ -705,6 +705,16 @@ jobs:
             sleep 15
           done
           make -j1 download < /dev/null 2>&1 | tail -20 || true
+          # libbpf 是 git 源（PKG_SOURCE_PROTO:=git），并发下载中断会留下
+          # 不完整的 build_dir；之后 compile 只跑 install，找不到 libbpf.so.*
+          # 就报 "cannot stat .../libbpf.so.*"。清掉残缺目录让编译阶段重新拉取。
+          for d in build_dir/target-*/libbpf-*; do
+            [ -d "$d" ] || continue
+            if [ ! -f "$d/src/Makefile" ]; then
+              echo ">>> 清理不完整的 libbpf 源码目录: $d"
+              rm -rf "$d"
+            fi
+          done
 
       - name: 编译固件
         if: steps.pick.outputs.selected != 'false' && steps.packcheck.outputs.selected != 'false'
@@ -721,7 +731,9 @@ jobs:
             fail="$(grep -o 'ERROR: [^ ]* failed to build' build.log | head -1 | awk '{print $2}')"
             echo "== 失败包: ${fail:-未识别}"
             if [ -n "$fail" ]; then
-              make -j1 V=s "$fail/compile" 2>&1 | tail -150 || true
+              # 先 clean 再 compile：残留的 .pkgdir stamp 会让复现只跑 install，
+              # 看不到真正的编译错误（libbpf 这次就是这样）。
+              make -j1 V=s "$fail/clean" "$fail/compile" 2>&1 | tail -150 || true
             else
               make -j1 V=s 2>&1 | tail -150 || true
             fi
