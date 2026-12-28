@@ -261,6 +261,13 @@ jobs:
           # 在 defconfig 前显式写入，让 kconfig 递归展开整条依赖链。
           CONFIG_PACKAGE_libacl=y
           CONFIG_PACKAGE_libattr=y
+          CONFIG_PACKAGE_bzip2=y
+          CONFIG_PACKAGE_libbz2=y
+          CONFIG_PACKAGE_xz=y
+          CONFIG_PACKAGE_xz-utils=y
+          CONFIG_PACKAGE_liblzma=y
+          CONFIG_PACKAGE_libzstd=y
+          CONFIG_PACKAGE_zstd=y
           CFG
           sed -i 's/^          //' .config
           # iStore 依赖清理必须在 heredoc 之外执行（曾误放进 CFG 内导致 .config 混入
@@ -330,8 +337,13 @@ jobs:
           # "tar (no such package): required by: luci-app-store[...][tar]"。
           # 其依赖链（bzip2/xz/zstd/libacl/libattr）已由 defconfig 展开为 =y，
           # 这里在最终 defconfig 后强制 tar=y，由 make -j 正常打包 tar.apk。
-          for p in tar libacl libattr; do force_on "$p"; done
-          for p in tar libacl libattr; do
+          # 最终 defconfig 后 force_on tar 会绕过 kconfig 的 select 依赖展开，
+          # 因此把 tar 的完整运行时依赖闭包一并锁成 =y（只处理实际存在的符号），
+          # 避免 tar.apk 打包报 libacl.so.1 缺失、或 apk add 报
+          # bzip2 / libzstd / xz (no such package)。
+          for p in tar libacl libattr bzip2 libbz2 xz xz-utils liblzma libzstd zstd; do
+            grep -q "^config PACKAGE_${p}$" tmp/.config-package.in || continue
+            force_on "$p"
             grep -q "^CONFIG_PACKAGE_${p}=y$" .config \
               || { echo "::error::${p} 未选中（tar/iStore 依赖链会失败）"; exit 1; }
           done
