@@ -255,6 +255,12 @@ jobs:
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_libcurl=y
           CONFIG_PACKAGE_tar=y
+          # tar 默认开启 PACKAGE_TAR_POSIX_ACL / PACKAGE_TAR_XATTR，
+          # 链接 libacl.so.1 与 libattr.so.1；多轮 defconfig 会把它们压成 n，
+          # 导致 tar.apk 打包时报 "Package tar is missing dependencies: libacl.so.1"。
+          # 在 defconfig 前显式写入，让 kconfig 递归展开整条依赖链。
+          CONFIG_PACKAGE_libacl=y
+          CONFIG_PACKAGE_libattr=y
           CFG
           sed -i 's/^          //' .config
           # iStore 依赖清理必须在 heredoc 之外执行（曾误放进 CFG 内导致 .config 混入
@@ -324,9 +330,11 @@ jobs:
           # "tar (no such package): required by: luci-app-store[...][tar]"。
           # 其依赖链（bzip2/xz/zstd/libacl/libattr）已由 defconfig 展开为 =y，
           # 这里在最终 defconfig 后强制 tar=y，由 make -j 正常打包 tar.apk。
-          force_on tar
-          grep -q '^CONFIG_PACKAGE_tar=y$' .config \
-            || { echo "::error::tar 未选中（iStore +tar 依赖会失败）"; exit 1; }
+          for p in tar libacl libattr; do force_on "$p"; done
+          for p in tar libacl libattr; do
+            grep -q "^CONFIG_PACKAGE_${p}=y$" .config \
+              || { echo "::error::${p} 未选中（tar/iStore 依赖链会失败）"; exit 1; }
+          done
 
           # 默认主题 / 强制中文 / 无线增强的 uci-defaults
           bash "$GITHUB_WORKSPACE/.github/scripts/vendor.sh" uci-defaults
