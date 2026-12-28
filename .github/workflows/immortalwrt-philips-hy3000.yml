@@ -394,6 +394,17 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           ccache -s 2>/dev/null || true
           set -o pipefail
+          # linkease/istore main 的 luci-app-store (0.2.1-r1) 声明了 +tar；
+          # 多轮 defconfig + MULTI_PROFILE 会把 PACKAGE_tar 压成 =m，
+          # package/install 阶段就不会打包 tar.apk，镜像阶段 apk add 报
+          # "tar (no such package): required by: luci-app-store[...][tar]"。
+          # 显式 clean+compile tar 包，确保 packages.adb 索引里始终有 tar。
+          if ! ls bin/packages/*/base/tar-*.apk >/dev/null 2>&1; then
+            echo ">>> 预编译 tar 包（满足 iStore +tar 依赖）"
+            make -j1 package/feeds/packages/tar/clean package/feeds/packages/tar/compile
+          fi
+          ls bin/packages/*/base/tar-*.apk >/dev/null 2>&1 \
+            || { echo "::error::tar.apk 未生成，iStore 依赖校验将无法通过"; exit 1; }
           echo ">>> 并行编译 make -j$(nproc)"
           if make -j"$(nproc)" 2>&1 | tee build.log; then
             echo ">>> ✅ 编译成功"
@@ -413,9 +424,9 @@ jobs:
         with:
           name: build-log-philips-hy3000
           path: |
-            build.log
-            error.log
-            .config
+            openwrt/build.log
+            openwrt/error.log
+            openwrt/.config
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: warn
